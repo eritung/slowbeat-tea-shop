@@ -67,13 +67,13 @@ begin
   insert into public.tea_plays (visitor, event, day) values (p_visitor, p_event, p_day);
 end $$;
 
--- 排行榜：擋掉不可能的數字（一杯最多賣 70 + 小費 15）
+-- 排行榜：擋掉不可能的數字（自創飲料最貴 9999，再加小費和當天獎金）
 create or replace function public.tea_submit_score(p_visitor uuid, p_nick text, p_day int, p_net int, p_avg int, p_cups int) returns void
 language plpgsql security definer set search_path = '' as $$
 declare n text := btrim(regexp_replace(coalesce(p_nick, ''), '[[:cntrl:]<>]', '', 'g'));
 begin
   if char_length(n) not between 1 and 12 then raise exception 'bad nick'; end if;
-  if p_net is null or p_cups is null or p_net > p_cups * 85 or p_net < -5000 then raise exception 'bad score'; end if;
+  if p_net is null or p_cups is null or p_net > p_cups::bigint * 10100 + 3000 or p_net < -5000 then raise exception 'bad score'; end if;
   insert into public.tea_scores (visitor, day, nick, net, avg, cups) values (p_visitor, p_day, n, p_net, p_avg, p_cups)
   on conflict (visitor, day) do update set nick = excluded.nick,
     net = greatest(public.tea_scores.net, excluded.net),
