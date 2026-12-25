@@ -23,12 +23,22 @@ window.cloud = (() => {
       const ol = el('ol', box, { className: 'lb' }); for (const r of rows) { const li = el('li', ol, { className: r.me ? 'me' : '' }); el('span', li, { textContent: r.nick }); el('small', li, { textContent: `第 ${r.day} 天・${r.cups} 杯・${r.avg} 分` }); el('b', li, { textContent: '$' + r.net }) }
     } catch (e) { box.textContent = '排行榜暫時讀不到，等一下再試。' }
   }
+  /* 長代碼：整份進度壓縮成文字，不需要連線 */
+  const b64 = u => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }, un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+  const pipe = async (u, S) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(S)).arrayBuffer());
+  async function pack(d) { const u = new TextEncoder().encode(JSON.stringify(d)); return window.CompressionStream ? 'SB1' + b64(await pipe(u, new CompressionStream('deflate-raw'))) : 'SB0' + b64(u) }
+  async function unpack(t) { const u = un64(t.slice(3)); return JSON.parse(new TextDecoder().decode(t.startsWith('SB1') ? await pipe(u, new DecompressionStream('deflate-raw')) : u)) }
   function saves(root, game) {
-    const note = el('p', root), row = el('div', root, { className: 'cl' }), out = el('p', root); out.setAttribute('role', 'status');
-    const show = () => { row.textContent = ''; if (code) { note.textContent = '每天打烊會自動存。換裝置時輸入這組代碼就能接著玩，不要公開。'; el('code', row, { textContent: pretty(code) }); const c = el('button', row, { className: 'buy', textContent: '複製' }); c.onclick = () => navigator.clipboard.writeText(pretty(code)).then(() => out.textContent = '複製好了', () => out.textContent = '複製不了，請手動抄下代碼') }
-      else { note.textContent = '不用註冊，會給你一組存檔代碼。'; const b = el('button', row, { className: 'buy', textContent: '建立存檔代碼' }); b.onclick = () => busy(b, async () => { const c = newCode(); try { await rpc('tea_save', { p_code: c, p_data: game.get() }); code = c; put('slowbeat.code', c); show(); out.textContent = '存好了' } catch (e) { out.textContent = '存檔失敗，檢查網路後再試一次' } }) } }; show();
-    const f = el('form', root, { className: 'cl' }), i = el('input', f, { id: 'ld', placeholder: '輸入別台裝置的代碼', autocomplete: 'off', maxLength: 24 }); i.setAttribute('aria-label', '存檔代碼'); const lb = el('button', f, { className: 'buy', textContent: '讀取' }); let sure = '';
-    f.onsubmit = e => { e.preventDefault(); const c = norm(i.value); if (c.length !== 16) { out.textContent = '代碼是 16 個英文和數字'; return } if (sure !== c) { sure = c; out.textContent = '讀取會蓋掉這台裝置現在的進度，再按一次確定'; return } busy(lb, async () => { try { const d = await rpc('tea_load', { p_code: c }); if (!d) { out.textContent = '找不到這組代碼'; return } code = c; put('slowbeat.code', c); game.set(d) } catch (e) { out.textContent = '讀取失敗，檢查網路後再試一次' } }) };
+    const note = el('p', root), row = el('div', root), out = el('p', root); out.setAttribute('role', 'status');
+    const copy = (p, text) => { const c = el('button', p, { className: 'buy', type: 'button', textContent: '複製' }); c.onclick = async () => { let ok = 0; try { await navigator.clipboard.writeText(text); ok = 1 } catch (e) { const t = row.querySelector('textarea'); if (t) { t.focus(); t.select(); try { ok = document.execCommand('copy') } catch (e) { } } } out.textContent = ok ? '複製好了' : '這裡不能自動複製，請長按代碼自己複製' } };
+    async function long(msg) { row.textContent = ''; note.textContent = msg; const s = await pack(game.get()), t = el('textarea', row, { className: 'lc', readOnly: true, rows: 4, value: s }); t.setAttribute('aria-label', '存檔代碼'); t.onfocus = () => t.select(); copy(row, s) }
+    const make = b => busy(b, async () => { const c = newCode(); try { await rpc('tea_save', { p_code: c, p_data: { z: await pack(game.get()) } }); code = c; put('slowbeat.code', c); show(); out.textContent = '存好了' } catch (e) { await long('雲端現在連不上，先給你一組長代碼。整段複製起來，貼到別台裝置就能接著玩。') } });
+    function show() { row.textContent = ''; if (code) { note.textContent = '每天打烊會自動存。換裝置時輸入這組代碼就能接著玩，不要公開。'; const w = el('div', row, { className: 'cl' }); el('code', w, { textContent: pretty(code) }); copy(w, pretty(code)) }
+      else { note.textContent = '不用註冊，會給你一組存檔代碼。'; const b = el('button', row, { className: 'sub strong', textContent: '建立存檔代碼' }); b.onclick = () => make(b) } }
+    if (on) show(); else { note.textContent = '把現在的進度變成一段代碼，貼到別台裝置或公開網址就能接著玩。'; const b = el('button', row, { className: 'sub strong', textContent: '產生存檔代碼' }); b.onclick = () => busy(b, () => long('整段複製起來。這是現在的進度，之後有新進度要再產生一次。')).catch(() => out.textContent = '產生失敗，重新整理後再試') }
+    const f = el('form', root, { className: 'cl' }), i = el('input', f, { id: 'ld', placeholder: '貼上存檔代碼', autocomplete: 'off', maxLength: 9000 }); i.setAttribute('aria-label', '存檔代碼'); const lb = el('button', f, { className: 'buy', textContent: '讀取' }); let sure = '';
+    f.onsubmit = e => { e.preventDefault(); const raw = i.value.replace(/\s/g, ''), big = /^SB[01]/.test(raw), c = big ? raw : norm(raw); if (!big && c.length !== 16) { out.textContent = '代碼不完整，確認有整段貼上'; return } if (!big && !on) { out.textContent = '短代碼要在公開網址上才能讀'; return } if (sure !== c) { sure = c; out.textContent = '讀取會蓋掉這台裝置現在的進度，再按一次確定'; return }
+      busy(lb, async () => { try { let d = big ? await unpack(c) : await rpc('tea_load', { p_code: c }); if (d?.z) d = await unpack(d.z); if (!d || typeof d !== 'object' || !d.day) { out.textContent = '找不到這組代碼'; return } if (!big) { code = c; put('slowbeat.code', c) } game.set(d) } catch (e) { out.textContent = big ? '代碼不完整，確認有整段貼上' : '讀取失敗，檢查網路後再試一次' } }) };
   }
   function feedback(root, game) {
     const f = el('form', root), st = el('div', f, { className: 'stars' }); let n = 0; st.setAttribute('role', 'group'); st.setAttribute('aria-label', '評分');
@@ -38,6 +48,6 @@ window.cloud = (() => {
     const v = el('p', root), cnt = () => v.textContent = (visits ? `累計 ${Number(visits).toLocaleString()} 次進站。` : '') + '本站會匿名記錄進站和遊玩次數。'; cnt(); seen.then(cnt);
   }
   /* 打烊：記錄並自動存檔 */
-  function end(s, data) { if (!on) return; last = s; quiet('tea_play', { p_visitor: me, p_event: 'close', p_day: s.day }); if (code) quiet('tea_save', { p_code: code, p_data: data }) }
+  function end(s, data) { if (!on) return; last = s; quiet('tea_play', { p_visitor: me, p_event: 'close', p_day: s.day }); if (code) pack(data).then(z => quiet('tea_save', { p_code: code, p_data: { z } })).catch(() => 0) }
   return { on, board, saves, feedback, end, open: day => quiet('tea_play', { p_visitor: me, p_event: 'open', p_day: day }) };
 })();

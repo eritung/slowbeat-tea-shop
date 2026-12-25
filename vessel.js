@@ -1,6 +1,6 @@
 /* 透明容器：液體、奶霧、冰塊、珍珠都在同一個 shader 裡用光線追蹤算出來。
    單位：1 = 10 公分，所以 1 立方單位 = 1 公升。 */
-const MAXICE=14, MAXPEARL=64, ICE_R=.125, PEARL_R=.058, ICE_ML=15.6;
+const MAXICE=28, MAXPEARL=96, ICE_R=.125, PEARL_R=.058, ICE_ML=15.6;
 const vsh=`varying vec3 vL;varying vec3 vW;void main(){vL=position;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const fshLiquid=`
 precision highp float; precision highp sampler3D;
