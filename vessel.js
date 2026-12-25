@@ -14,7 +14,7 @@ vec2 cone(vec3 o,vec3 d){ float r=A+B*o.y,a=max(d.x*d.x+d.z*d.z-B*B*d.y*d.y,1e-4
 vec3 wallN(vec3 p){ if(p.y<.004)return vec3(0.,-1.,0.); return normalize(vec3(p.x,-B*length(p.xz),p.z)); }
 vec3 qrot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 float pk;float hitPearl(vec3 o,vec3 d,float a,float b,out vec3 n){ float best=1e5;pk=0.; if(nPearl==0||min(o.y+d.y*a,o.y+d.y*b)>pearlTop)return best;
-  for(int i=0;i<${MAXPEARL};i++){ if(i>=nPearl)break; vec3 q=o-pearl[i].xyz; float rr=fract(pearl[i].w),e=dot(q,d),h=e*e-dot(q,q)+rr*rr; if(h>0.){float t=-e-sqrt(h); if(t>a&&t<b&&t<best){best=t;pk=floor(pearl[i].w);n=normalize(q+d*t);}} } return best; }
+  for(int i=0;i<${MAXPEARL};i++){ if(i>=nPearl)break; vec3 q=o-pearl[i].xyz; float rr=fract(pearl[i].w),e=dot(q,d),h=e*e-dot(q,q)+rr*rr; if(h>0.){float t=-e-sqrt(h); float kd=floor(pearl[i].w); if(kd>2.5){ float fi=float(i); vec4 qq=normalize(vec4(sin(fi*1.7),cos(fi*2.3),sin(fi*3.1),.7)),qc=vec4(-qq.xyz,qq.w); vec3 lo=qrot(qc,q),ld=qrot(qc,d),m=1./ld,k=abs(m)*rr*.66,t1=-m*lo-k,t2=-m*lo+k; float tn=max(max(t1.x,t1.y),t1.z),tf=min(min(t2.x,t2.y),t2.z); if(tn<tf&&tn>a&&tn<b&&tn<best){ best=tn;pk=kd; vec3 bp=(lo+ld*tn)/(rr*.66); n=normalize(qrot(qq,normalize(pow(abs(bp),vec3(7.))*sign(bp)))); } } else if(t>a&&t<b&&t<best){best=t;pk=kd;n=normalize(q+d*t);}} } return best; }
 float hitIce(vec3 o,vec3 d,float a,float b,out vec3 n,out float ex,out float core){ float best=1e5;
   for(int i=0;i<${MAXICE};i++){ if(i>=nIce)break; vec3 c=o-ice[i].xyz; float s=ice[i].w,e=dot(c,d); if(dot(c,c)-e*e>s*s*3.)continue;
     vec4 q=vec4(-iq[i].xyz,iq[i].w); vec3 lo=qrot(q,c),ld=qrot(q,d),m=1./ld,k=abs(m)*s,t1=-m*lo-k,t2=-m*lo+k; float tn=max(max(t1.x,t1.y),t1.z),tf=min(min(t2.x,t2.y),t2.z);
@@ -30,7 +30,7 @@ void medium(vec3 o,vec3 d,float a,float b){ if(b<=a)return; int n=flat1>.5?1:14;
     vec3 tr=exp(-(K+S)*dt); col+=T*R*L*(1.-exp(-S*dt)); T*=tr; } }
 void shadeIce(vec3 d,vec3 n,float thick,float core,float wet){ float c=max(0.,-dot(d,n)); float F=(.03+.6*pow(1.-c,4.))*(wet>.5?.45:1.); vec3 r=reflect(d,n);
   col+=T*(bg(r,1.)*F*1.3+vec3(1.)*pow(max(0.,dot(r,LD)),60.)*.7); T*=1.-F; float w=clamp(core*.42+thick*.25,0.,.6); col+=T*vec3(.80,.88,.92)*w*(.5+.5*max(0.,n.y))*.8; T*=(1.-w)*vec3(.965,.985,.99); }
-void shadePearl(vec3 d,vec3 n){ vec3 r=reflect(d,n); float F=.04+.5*pow(1.-max(0.,-dot(d,n)),4.); float di=max(0.,dot(n,LD))*.7+.25; if(pk>.5){ vec3 bc=pk>1.5?vec3(.86,.40,.10):vec3(.40,.25,.50); col+=T*(bc*(di*.95+.12)+bg(r,2.5)*F*.25); T=vec3(0.); return; } col+=T*(vec3(.020,.008,.004)*di*1.6+vec3(.07,.022,.007)*pow(1.-max(0.,-dot(d,n)),3.)*.5+bg(r,2.)*F*.38+vec3(1.)*pow(max(0.,dot(r,LD)),90.)*.55); T=vec3(0.); }
+void shadePearl(vec3 d,vec3 n){ vec3 r=reflect(d,n); float F=.04+.5*pow(1.-max(0.,-dot(d,n)),4.); float di=max(0.,dot(n,LD))*.7+.25; if(pk>.5){ vec3 bc=pk>4.5?vec3(.93,.66,.22):pk>3.5?vec3(.80,.84,.82):pk>2.5?vec3(.030,.020,.016):pk>1.5?vec3(.86,.40,.10):vec3(.40,.25,.50); col+=T*(bc*(di*.95+.12)+bg(r,2.5)*F*.25); T=vec3(0.); return; } col+=T*(vec3(.020,.008,.004)*di*1.6+vec3(.07,.022,.007)*pow(1.-max(0.,-dot(d,n)),3.)*.5+bg(r,2.)*F*.38+vec3(1.)*pow(max(0.,dot(r,LD)),90.)*.55); T=vec3(0.); }
 bool objects(inout vec3 o,inout vec3 d,float a,float b,float wet){ vec3 pn; float tp=hitPearl(o,d,a,b,pn),cur=a; bool any=false;
   for(int k=0;k<3;k++){ vec3 n; float ex,core; float ti=hitIce(o,d,cur,min(b,tp),n,ex,core); if(ti>9e4)break; any=true; if(wet>.5)medium(o,d,cur,ti); shadeIce(d,n,max(0.,min(ex,b)-ti),core,wet); cur=min(ex,b);
     vec3 nd=normalize(d-n*(wet>.5?.035:.12)); vec3 p=o+d*cur; o=p-nd*cur; d=nd; }
@@ -76,7 +76,9 @@ function drops2(){ if(dropT)return dropT; const S=512,d=new Uint8Array(S*S*4).fi
 /* 液體：k 吸光（紅綠藍），s 混濁度，d 密度（決定沉或浮），e 下沉時混進沿途的比例，t 溫度 */
 const LIQ={red:{k:[.55,2.9,8.2],s:0,d:1,e:.03,t:14},green:{k:[.10,.34,1.75],s:0,d:1,e:.03,t:14},oolong:{k:[.42,1.9,6.2],s:0,d:1.001,e:.03,t:14},
   milk:{k:[0,.01,.05],s:24,d:1.03,e:.036,t:5},syrup:{k:[.05,.3,1.2],s:0,d:1.3,e:.012,t:20},brown:{k:[2.6,8,19],s:.4,d:1.34,e:.022,t:24},lemon:{k:[.02,.10,1.1],s:.9,d:1.016,e:.04,t:8},
-  matcha:{k:[4.6,1.0,8.5],s:7,d:1.014,e:.04,t:12},straw:{k:[.12,5.2,3.6],s:5,d:1.12,e:.02,t:8},cream:{k:[0,.05,.22],s:44,d:.6,e:.0,t:6},water:{k:[0,0,0],s:0,d:.998,e:.05,t:2}};
+  matcha:{k:[4.6,1.0,8.5],s:7,d:1.014,e:.04,t:12},straw:{k:[.12,5.2,3.6],s:5,d:1.12,e:.02,t:8},cream:{k:[0,.05,.22],s:44,d:.6,e:.0,t:6},jasmine:{k:[.06,.22,1.25],s:0,d:1,e:.03,t:14},tgy:{k:[.34,1.55,5.4],s:0,d:1.001,e:.03,t:14},melon:{k:[.5,1.8,4.8],s:0,d:1.05,e:.02,t:14},
+  oat:{k:[.03,.12,.38],s:20,d:1.032,e:.036,t:5},yak:{k:[.01,.10,.44],s:7,d:1.04,e:.034,t:5},honey:{k:[.06,.5,2.7],s:0,d:1.36,e:.012,t:20},passion:{k:[.02,.5,5.6],s:1.6,d:1.03,e:.034,t:8},grape:{k:[.02,1.5,2.3],s:1.7,d:1.028,e:.034,t:8},mango:{k:[.02,.8,6.8],s:9,d:1.12,e:.02,t:8},yam:{k:[.85,2.0,.55],s:22,d:1.2,e:.015,t:12},
+  water:{k:[0,0,0],s:0,d:.998,e:.05,t:2}};
 const _q=new THREE.Quaternion(),_v=new THREE.Vector3(),_u=new THREE.Vector3();
 class Vessel{
   constructor(rb,rt,H,env,tint){ this.a=rb;this.b=(rt-rb)/H;this.H=H;this.g=new THREE.Group(); this.clear();
@@ -113,12 +115,12 @@ class Vessel{
   /* 分層好不好看：上下顏色差多少 */
   layers(){ if(this.ml<200)return 0;const a=this.rgb(this.band(0,.25)),b=this.rgb(this.band(.75,1)),m=this.rgb(this.band(.4,.6)),d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);return Math.min(1,Math.max(d(a,b),d(a,m),d(m,b))/.42) }
   addIce(x,y,z,vy=-2){ if(this.ice.length>=MAXICE)return false; const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random()*6,Math.random()*6,Math.random()*6)); this.ice.push({p:new THREE.Vector3(x,y,z),v:new THREE.Vector3(0,vy,0),q,w:new THREE.Vector3(Math.random()*8-4,Math.random()*8-4,Math.random()*8-4),R:ICE_R*1.18,i:1});return true }
-  addPearl(x,y,z,vy=-2,kind=0){ if(this.pearls.length>=MAXPEARL)return false; this.pearls.push({p:new THREE.Vector3(x,y,z),v:new THREE.Vector3((Math.random()-.5)*.6,vy,(Math.random()-.5)*.6),kind,R:PEARL_R*(kind?1.32:1)*(.93+Math.random()*.14)});return true }
+  addPearl(x,y,z,vy=-2,kind=0){ if(this.pearls.length>=MAXPEARL)return false; this.pearls.push({p:new THREE.Vector3(x,y,z),v:new THREE.Vector3((Math.random()-.5)*.6,vy,(Math.random()-.5)*.6),kind,R:PEARL_R*[1,1.32,1.32,1.75,1.35,2.2][kind]*(.93+Math.random()*.14)});return true }
   solve(up,V){ if(V<=1e-5)return -9; const H=this.H,uh=Math.hypot(up.x,up.z),n=16,dy=H/n; const vol=D=>{let s=0;for(let i=0;i<n;i++){const y=(i+.5)*dy,r=this.r(y);let e=(D-up.y*y)/Math.max(uh,1e-4)/r; e=Math.max(-1,Math.min(1,e)); s+=r*r*(Math.PI/2+Math.asin(e)+e*Math.sqrt(1-e*e))*dy}return s};
     let lo=-2.5,hi=2.8;for(let i=0;i<18;i++){const m=(lo+hi)/2;vol(m)<V?lo=m:hi=m}return (lo+hi)/2 }
   get lvl(){ // 直立時的液面高
     return this.solve(_u.set(0,1,0),this.vol()) }
-  vol(){const l=this.ml/1000,iv=this.ice.length*ICE_ML/1000*this.melt**3*.9,pv=this.pearls.length*.00082;return l<=.0005?0:l+Math.min(iv,l*1.6)+Math.min(pv,l*2)}
+  vol(){const l=this.ml/1000,iv=this.ice.length*ICE_ML/1000*this.melt**3*.9,pv=this.pearls.reduce((a,b)=>a+b.R**3,0)*4.1;return l<=.0005?0:l+Math.min(iv,l*1.6)+Math.min(pv,l*2)}
   update(dt,time,cam){ const g=this.g;g.updateMatrixWorld(); g.getWorldQuaternion(_q);const inv=_q.clone().invert(); const vx=g.position.clone().sub(this.pp).divideScalar(Math.max(dt,.001)); if(vx.length()>40)vx.set(0,0,0); const ac=vx.clone().sub(this.pv).divideScalar(Math.max(dt,.001)).clampLength(0,160); this.pp.copy(g.position);this.pv.copy(vx);
     // 液面晃動（彈簧）
     this.sv.x+=(-ac.x*.010-this.sl.x*90*dt-this.sv.x*3.2*dt);this.sv.y+=(-ac.z*.010-this.sl.y*90*dt-this.sv.y*3.2*dt);this.sl.addScaledVector(this.sv,dt);this.sl.clampLength(0,.45);
